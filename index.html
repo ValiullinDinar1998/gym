@@ -142,6 +142,7 @@ svg polyline,svg circle{filter:drop-shadow(0 0 4px currentColor)}
 .cmp{font:400 clamp(22px,4vw,30px)/1.2 'Russo One',sans-serif;color:#ffe9fb;text-shadow:var(--glowm);margin:6px 0 14px}
 .kind{width:auto;flex:none}
 button.mrow{width:100%;min-height:38px;border:0;background:none;padding:3px 6px;font-weight:400;text-align:left;border-radius:8px}button.mrow:hover{background:#00e5ff12;box-shadow:none}path[data-mk]{cursor:pointer}
+.tl{font-size:14px;margin-top:10px}.tl:empty{display:none}.tl b{color:#e6fdff}.tl .mute{font-size:13px}.tb{display:block;height:6px;border-radius:3px;background:#1d1438;overflow:hidden;margin:6px 0 4px}.tb i{display:block;height:100%;border-radius:3px;background:var(--blue)}.tb i.ok{background:var(--grn)}
 .ml{font-size:13px;color:var(--mute);margin:-4px 0 8px}.ml button{min-height:32px;padding:0 6px}
 .mpk{min-height:44px}.chip.main{border-color:var(--red);color:#fff;background:#ff2bd622;text-shadow:0 0 6px #ff2bd6;box-shadow:0 0 12px #ff2bd677}
 /* New Year decor, on from 1 December to 14 January: every rule hangs on .ny */
@@ -248,7 +249,13 @@ $('#ov').onclick=e=>{if(e.target.id=='ov'||e.target.dataset.close!=null)close()}
 /* ---------- derived ---------- */
 /* dumbbell work is logged per dumbbell, so tonnage counts both hands */
 const DBL=n=>/гантел|молотки|махи|разводка/i.test(n);
-const ton=w=>w.ex.reduce((a,e)=>a+(KD(e)=='w'?e.sets.reduce((s,x)=>s+(isW(x)?(+x.w||0)*(+x.r||0):0),0)*(DBL(e.n)?2:1):0),0);
+const exTon=e=>KD(e)=='w'?e.sets.reduce((s,x)=>s+(isW(x)?(+x.w||0)*(+x.r||0):0),0)*(DBL(e.n)?2:1):0;
+const ton=w=>w.ex.reduce((a,e)=>a+exTon(e),0);
+/* the same exercise in the nearest earlier workout, also right when an old workout is opened for editing */
+function prevOf(n,w0){for(const w of sorted()){if(w.id==w0.id||w.date>w0.date||(w.date==w0.date&&w.start>=w0.start))continue;const e=w.ex.find(e=>e.n==n&&e.sets.some(isW));if(e)return{w,e}}return null}
+const pct=(a,b)=>{const d=Math.round((a/b-1)*100);return d?`${d>0?'+':'−'}${Math.abs(d)}%`:'столько же'};
+function tonLine(w,e){const t=exTon(e),p=prevOf(e.n,w),b=p?exTon(p.e):0;if(!t&&!b)return '';
+  return `<div class="row sp"><span>Тоннаж: <b>${fmt(t)} кг</b></span>${b?`<span class="mute">прошлый раз ${fmt(b)} кг</span>`:''}</div>${b?`<i class="tb"><i class="${t>=b?'ok':''}" style="width:${Math.min(100,t/b*100)}%"></i></i><span class="mute">${!t?'Отметьте подходы — тоннаж посчитается сам':t>b?`${pct(t,b)} к прошлому разу`:t==b?'Столько же, как в прошлый раз':`До прошлого раза ${fmt(b-t)} кг`}</span>`:''}`}
 const nsets=w=>w.ex.reduce((a,e)=>a+e.sets.filter(isW).length,0);
 const sorted=()=>W().filter(w=>w.end).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.start-a.start);
 function lastFor(n,excl){for(const w of sorted()){if(w.id==excl)continue;const e=w.ex.find(e=>e.n==n);if(e&&e.sets.some(isW))return{w,e}}return null}
@@ -305,7 +312,7 @@ function vToday(){
     <label for="wn" style="margin-top:14px">Заметка</label><textarea id="wn" placeholder="Самочувствие, сон, что изменить в следующий раз">${esc(w.note||'')}</textarea>
   </div></div><div>${addPanel()}</div></div>`}
 function exCard(w,e,i){
-  const k=KD(e);const p=lastFor(e.n,w.id);const best=bestBefore(e.n,w);
+  const k=KD(e);const p=prevOf(e.n,w);const best=bestBefore(e.n,w);
   const cur=Math.max(0,...e.sets.filter(isW).map(s=>metric(k,s)));
   const fl=F[k];const cols=`28px repeat(${fl.length},minmax(0,1fr)) 44px 36px`;
   const hasWu=e.sets.some(s=>s.wu);
@@ -318,6 +325,7 @@ function exCard(w,e,i){
     ${e.sets.map((s,j)=>{const lab=s.wu?'Р':++wn;return `<div class="set ${s.d?'done':''} ${s.wu?'wu':''}" data-j="${j}" style="grid-template-columns:${cols}"><span class="n" title="${s.wu?'Разминка':''}">${lab}</span>
       ${fl.map(f=>`<input inputmode="${f[2]}" type="number" step="${f[3]}" min="0" value="${esc(s[f[0]]??'')}" data-f="${f[0]}" aria-label="${f[1]}, подход ${lab}">`).join('')}
       <button class="ck" data-ck aria-label="Подход выполнен">✓</button><button class="x" data-rms aria-label="Удалить подход">✕</button></div>`}).join('')}
+    <div class="tl">${tonLine(w,e)}</div>
     <div class="row" style="margin-top:10px"><button class="sm" data-adds>+ Подход</button>${k=='w'&&!hasWu&&!w.end?`<button class="sm gh" data-wu>+ Разминка</button>`:''}</div></div>`}
 const musText=n=>{const m=musOf(n);return m.length?MN[m[0]]+(m.length>1?' + '+m.slice(1).map(k=>MN[k].toLowerCase()).join(', '):''):''};
 function musLine(n){const t=musText(n);if(inLib(n))return t?`<div class="ml">Мышцы: ${t}</div>`:'';
@@ -438,30 +446,30 @@ function muscleCard(compact){const m=muscles(7);const nm=noMus();const ks=Object
 function vHistory(){
   const L=sorted();
   return `<div class="grid"><div class="card"><h2>История</h2>${L.length?L.map(w=>`<div class="hl"><div class="row sp"><div><b>${esc(w.title||'Тренировка')}</b> <span class="mute sm">${dlab(w.date)} · ${Math.round((w.end-w.start)/6e4)} мин · ${fmt(ton(w))} кг</span></div>${w.sample?'':`<button class="sm" data-edit="${esc(w.id)}">Изменить</button>`}</div>
-    <div class="sm mute">${w.ex.map(e=>`${esc(e.n)}: ${e.sets.filter(isW).map(s=>fs(KD(e),s)).join(', ')}`).join('<br>')}</div>${w.note?`<div class="sm" style="margin-top:4px">${esc(w.note)}</div>`:''}</div>`).join(''):'<div class="empty">Пока нет завершённых тренировок.</div>'}</div><div>${sideCal()}${weekly()}</div></div>`}
+    <div class="sm mute">${w.ex.map(e=>`${esc(e.n)}: ${e.sets.filter(isW).map(s=>fs(KD(e),s)).join(', ')}${exTon(e)?` · <span style="color:#bfefff;white-space:nowrap">${fmt(exTon(e))} кг</span>`:''}`).join('<br>')}</div>${w.note?`<div class="sm" style="margin-top:4px">${esc(w.note)}</div>`:''}</div>`).join(''):'<div class="empty">Пока нет завершённых тренировок.</div>'}</div><div>${sideCal()}${weekly()}</div></div>`}
 function weekly(){const c=weekStart(new Date());const a=[];for(let i=11;i>=0;i--){const s=new Date(c);s.setDate(s.getDate()-7*i);const e=new Date(s);e.setDate(e.getDate()+7);a.push({s,t:W().filter(w=>w.end&&pd(w.date)>=s&&pd(w.date)<e).reduce((x,w)=>x+ton(w),0)})}
   const m=Math.max(1,...a.map(x=>x.t));
   return `<div class="card"><h3>Тоннаж по неделям</h3><p class="sm mute" style="margin:4px 0 10px">Эта неделя: ${fmt(a[11].t/1000)} т, в среднем ${fmt(a.reduce((x,y)=>x+y.t,0)/12000)} т</p><div class="bars">${a.map((x,i)=>`<div class="${i==11?'c':''}" title="${fmt(x.t)} кг"><i style="height:${x.t/m*100}%"></i>${x.s.getDate()}.${pad(x.s.getMonth()+1)}</div>`).filter((_,i)=>innerWidth>500||i%2).join('')}</div></div>`}
 function exStats(){const m=new Map();for(const w of W())if(w.end)for(const e of w.ex){const k=KD(e);const r=m.get(e.n)||{n:e.n,k,c:0,pts:[]};let bw=0,be=0;
     for(const s of e.sets)if(isW(s)){if(k=='w'){bw=Math.max(bw,+s.w||0);be=Math.max(be,e1(+s.w,+s.r))}else if(k=='t')be=Math.max(be,+s.s||0);else{be=Math.max(be,+s.km||0);bw=Math.max(bw,+s.t||0)}}
-    if(be||bw){r.c++;r.pts.push({d:w.date,e:be,w:bw})}m.set(e.n,r)}
+    if(be||bw){r.c++;r.pts.push({d:w.date,e:be,w:bw,t:exTon(e)})}m.set(e.n,r)}
   for(const r of m.values()){r.pts.sort((a,b)=>a.d<b.d?-1:1);if(r.k=='c'&&!r.pts.some(p=>p.e)){r.pts.forEach(p=>{p.e=p.w;p.w=0});r.u='мин'}else r.u=UNIT[r.k]}
   return[...m.values()].filter(r=>r.pts.length).sort((a,b)=>b.c-a.c)}
 function vProgress(){
   const X=exStats();if(!X.length)return muscleCard()+`<div class="card"><div class="empty">Запишите хотя бы одну тренировку — здесь появятся графики.</div></div>`;
   const r=X.find(x=>x.n==progEx)||X[0];progEx=r.n;
   const f=r.pts[0],l=r.pts[r.pts.length-1];const be=Math.max(...r.pts.map(p=>p.e)),bw=Math.max(...r.pts.map(p=>p.w));
-  const g=f.e?(l.e/f.e-1)*100:0;const isw=r.k=='w';
-  return muscleCard()+`<div class="card"><div class="row sp"><h2 style="margin:0">${esc(r.n)}: ${g>=0?'+':''}${fmt(g)}% ${isw?'к расчётному максимуму':'с первой записи'}</h2>
+  const isw=r.k=='w';const g=isw?(f.t?(l.t/f.t-1)*100:0):f.e?(l.e/f.e-1)*100:0;const q=r.pts[r.pts.length-2];
+  return muscleCard()+`<div class="card"><div class="row sp"><h2 style="margin:0">${esc(r.n)}: ${g>=0?'+':''}${fmt(g)}% ${isw?'по тоннажу':''} с первой записи</h2>
     <select id="pex" style="width:auto;max-width:100%">${X.map(x=>`<option ${x.n==r.n?'selected':''}>${esc(x.n)}</option>`).join('')}</select></div>
-    <div class="stat" style="margin:16px 0"><div><b>${fmt(be)} ${r.u}</b><span>${isw?'лучший 1ПМ (расчёт)':'лучший результат'}</span></div>${isw?`<div><b>${fmt(bw)} кг</b><span>макс. рабочий вес</span></div>`:''}<div><b>${r.c}</b><span>${plural(r.c,'тренировка','тренировки','тренировок')}</span></div><div><b>${dlab(l.d)}</b><span>последний раз</span></div></div>
-    <div class="fig" id="pf"><svg></svg></div><p class="sm mute">${isw?'Голубая линия — расчётный 1ПМ по формуле Эпли, серая — лучший рабочий вес на тренировке.':'Лучший результат на каждой тренировке.'}</p></div>
-    <div class="card"><h3>Личные рекорды</h3><div class="scroll"><table class="pct"><tr><td>Упражнение</td><td>Лучшее</td><td>Раз</td></tr>${X.map(x=>`<tr><td><button class="gh sm" style="padding:0;min-height:32px;text-align:left" data-pex="${esc(x.n)}">${esc(x.n)}</button></td><td style="white-space:nowrap">${fmt(Math.max(...x.pts.map(p=>p.e)))} ${x.k=='w'?'кг 1ПМ':x.u}</td><td>${x.c}</td></tr>`).join('')}</table></div></div>`}
-function line(svg,pts,keys,cols,unit){const draw=()=>{const Wd=svg.clientWidth,H=svg.clientHeight;if(!Wd)return;const L=44,R=16,T=16,Bt=30;
+    <div class="stat" style="margin:16px 0">${isw?`<div><b>${fmt(l.t)} кг</b><span>тоннаж в последний раз${q&&q.t?`, ${pct(l.t,q.t)}${l.t==q.t?'':' к предыдущему'}`:''}</span></div><div><b>${fmt(Math.max(...r.pts.map(p=>p.t)))} кг</b><span>лучший тоннаж</span></div>`:''}<div><b>${fmt(be)} ${r.u}</b><span>${isw?'лучший 1ПМ (расчёт)':'лучший результат'}</span></div>${isw?`<div><b>${fmt(bw)} кг</b><span>макс. рабочий вес</span></div>`:''}<div><b>${r.c}</b><span>${plural(r.c,'тренировка','тренировки','тренировок')}</span></div><div><b>${dlab(l.d)}</b><span>последний раз</span></div></div>
+    <div class="fig" id="pf"><svg></svg></div><p class="sm mute">${isw?'Линия — тоннаж этого упражнения на каждой тренировке: вес × повторы, сложенные по всем подходам.':'Лучший результат на каждой тренировке.'}</p></div>
+    <div class="card"><h3>Личные рекорды</h3><div class="scroll"><table class="pct"><tr><td>Упражнение</td><td>Тоннаж</td><td>Лучшее</td><td>Раз</td></tr>${X.map(x=>`<tr><td><button class="gh sm" style="padding:0;min-height:32px;text-align:left" data-pex="${esc(x.n)}">${esc(x.n)}</button></td><td style="white-space:nowrap">${x.k=='w'?fmt(Math.max(...x.pts.map(p=>p.t)))+' кг':'—'}</td><td style="white-space:nowrap">${fmt(Math.max(...x.pts.map(p=>p.e)))} ${x.k=='w'?'кг 1ПМ':x.u}</td><td>${x.c}</td></tr>`).join('')}</table></div></div>`}
+function line(svg,pts,keys,cols,unit){const draw=()=>{const Wd=svg.clientWidth,H=svg.clientHeight;if(!Wd)return;const L=54,R=24,T=16,Bt=30;
   const vals=pts.flatMap(p=>keys.map(k=>p[k])).filter(v=>v>0);if(!vals.length){svg.innerHTML='';return}
   let lo=Math.min(...vals),hi=Math.max(...vals);const pd_=(hi-lo)*.15||5;lo=Math.max(0,lo-pd_);hi+=pd_;
   const t0=+pd(pts[0].d),t1=+pd(pts[pts.length-1].d)||t0+1;const x=d=>L+(t1==t0?(Wd-L-R)/2:(+pd(d)-t0)/(t1-t0)*(Wd-L-R)),y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-Bt);
-  let h='';const st=(hi-lo)/4;for(let i=0;i<=4;i++){const v=lo+st*i;h+=`<line x1="${L}" x2="${Wd-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${fmt(v)}</text>`}
+  let h='';const st=(hi-lo)/4;for(let i=0;i<=4;i++){const v=lo+st*i;h+=`<line x1="${L}" x2="${Wd-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${fmt(hi>=300?Math.round(v):v)}</text>`}
   const n=Math.min(pts.length,Wd<520?3:6);for(let i=0;i<n;i++){const p=pts[Math.round(i*(pts.length-1)/Math.max(1,n-1))];const d=pd(p.d);h+=`<text x="${x(p.d)}" y="${H-8}" text-anchor="middle">${d.getDate()} ${MON[d.getMonth()]}</text>`}
   keys.forEach((k,i)=>{const ps=pts.filter(p=>p[k]>0);if(!ps.length)return;h+=`<polyline fill="none" stroke="${cols[i]}" stroke-width="${i?2:3}" stroke-linejoin="round" points="${ps.map(p=>x(p.d)+','+y(p[k])).join(' ')}"/>`;if(!i)h+=ps.map(p=>`<circle cx="${x(p.d)}" cy="${y(p[k])}" r="3.5" fill="${cols[i]}"/>`).join('');
     if(!i){const p=ps[ps.length-1];h+=`<text x="${x(p.d)-6}" y="${y(p[k])-10}" text-anchor="end" style="fill:var(--ink);font-weight:600">${fmt(p[k])} ${unit}</text>`}});
@@ -565,7 +573,7 @@ const VIEWS={today:vToday,history:vHistory,progress:vProgress,summary:vSummary,b
 function view(){const h=location.hash.slice(1);return VIEWS[h]?h:'today'}
 function render(){const v=view();header();for(const a of document.querySelectorAll('nav a'))a.classList.toggle('on',a.getAttribute('href')=='#'+v);
   $('#main').innerHTML=VIEWS[v]();
-  if(v=='progress'){const r=exStats().find(x=>x.n==progEx);const s=$('#pf svg');if(r&&s)line(s,r.pts,r.k=='w'?['e','w']:['e'],['#00e5ff','#8a86a3'],r.u)}
+  if(v=='progress'){const r=exStats().find(x=>x.n==progEx);const s=$('#pf svg');if(r&&s)line(s,r.pts,r.k=='w'?['t']:['e'],['#00e5ff','#8a86a3'],r.u)}
   if(v=='body'){const s=$('#bf svg');if(s)line(s,[...B()].sort((a,b)=>a.date<b.date?-1:1),['w'],['#ff2bd6'],'кг')}
   if(v=='tools'){calc();plates();warmCalc();}}
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
@@ -591,10 +599,11 @@ function finish(){const w=active();if(!w)return;const x0=analyze().xp;const l0=l
   modal(`<h2>Тренировка записана</h2><div class="stat" style="margin:14px 0"><div><b>${Math.round((w.end-w.start)/6e4)} мин</b><span>длительность</span></div><div><b>${fmt(ton(w))}</b><span>кг тоннаж</span></div><div><b>${sets}</b><span>${plural(sets,'подход','подхода','подходов')}</span></div><div><b>+${A.xp-x0}</b><span>XP</span></div></div>
     ${L1.l>l0?`<div class="cmp">Новый уровень: ${L1.l} · ${rank(L1.l)}</div>`:''}
     ${prs.length?`<h3>Новые рекорды</h3>${prs.map(p=>`<p style="margin:6px 0"><span class="pr">Рекорд</span> ${esc(p.n)}: ${fmt(p.v)} ${p.k=='w'?'кг 1ПМ':UNIT[p.k]} <span class="mute sm">(было ${fmt(p.was)})</span></p>`).join('')}`:'<p class="mute">Рекордов сегодня нет — зато есть работа в копилку.</p>'}
+    ${w.ex.some(exTon)?`<h3 style="margin-top:14px">Тоннаж по упражнениям</h3><table class="pct">${w.ex.filter(exTon).map(e=>{const p=prevOf(e.n,w),b=p?exTon(p.e):0;return `<tr><td>${esc(e.n)}</td><td style="white-space:nowrap">${fmt(exTon(e))} кг</td><td class="mute" style="white-space:nowrap">${b?pct(exTon(e),b):'первый раз'}</td></tr>`}).join('')}</table>`:''}
     <button class="pri" data-close style="width:100%;margin-top:12px">Отлично</button>`);render()}
 
 document.addEventListener('input',e=>{const t=e.target;const w=active();
-  if(t.dataset.f&&w){const i=+t.closest('.ex').dataset.i,j=+t.closest('.set').dataset.j;w.ex[i].sets[j][t.dataset.f]=t.value===''?'':+t.value;save('w',w)}
+  if(t.dataset.f&&w){const i=+t.closest('.ex').dataset.i,j=+t.closest('.set').dataset.j;w.ex[i].sets[j][t.dataset.f]=t.value===''?'':+t.value;save('w',w);t.closest('.ex').querySelector('.tl').innerHTML=tonLine(w,w.ex[i])}
   else if(t.id=='wt'&&w){w.title=t.value;save('w',w)}
   else if(t.id=='wn'&&w){w.note=t.value;save('w',w)}
   else if(t.id=='cw'||t.id=='cr')calc();else if(t.id=='pw')plates();else if(t.id=='ww')warmCalc()});
